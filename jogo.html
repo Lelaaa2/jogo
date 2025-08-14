@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cobrinha</title>
+    <style>
+        body {
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: #fff;
+            font-family: Arial, sans-serif;
+        }
+
+        #jogoCanvas {
+            border: 2px solid #222;
+            background: #ddd;
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="jogoCanvas" width="400" height="400"></canvas>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.slim.js"></script>
+    <script>
+        $(function () {
+
+            // --- INICIALIZAÇÃO ---
+            const canvas = $("#jogoCanvas")[0];
+            const ctx = canvas.getContext("2d");
+
+            const tamBloco = 15;      // tamanho de cada bloco da cobra e da comida
+            let cobra = [];            // array que guarda cada bloco da cobra
+            let comida = { x: 0, y: 0, cor: "green" }; // objeto da comida
+            let pontos = 0;            // pontuação do jogador
+            let jogoAtivo = false;     // indica se o jogo começou
+            let terminou = false;      // indica se deu game over
+            let tempoUltimoMov = 0;    // usado para controlar a velocidade da cobra
+            const intervaloMov = 120;  // intervalo de movimento da cobra (ms)
+
+            // cria o bloco inicial da cobra
+            function criarBlocoCobra() {
+                return { x: 5 * tamBloco, y: 5 * tamBloco, vx: 0, vy: 0, cor: "blue" };
+            }
+
+            cobra.push(criarBlocoCobra()); // adiciona o bloco inicial ao array da cobra
+
+            // --- FUNÇÕES DO JOGO ---
+
+            // gera comida em posição aleatória que não colida com a cobra
+            function gerarComida() {
+                let x, y, colisao;
+                do {
+                    x = Math.floor(Math.random() * (canvas.width / tamBloco)) * tamBloco;
+                    y = Math.floor(Math.random() * (canvas.height / tamBloco)) * tamBloco;
+                    // verifica se a comida gerada está em cima da cobra
+                    colisao = cobra.some(b => b.x === x && b.y === y);
+                } while (colisao);
+                comida.x = x;
+                comida.y = y;
+            }
+
+            // verifica se dois blocos estão na mesma posição
+            function colidiu(a, b) {
+                return a.x === b.x && a.y === b.y;
+            }
+
+            // verifica se a cabeça colidiu com algum bloco do corpo
+            function colidiuComCobra() {
+                for (let i = 1; i < cobra.length; i++) {
+                    if (colidiu(cobra[0], cobra[i]))
+                        return true;
+                }
+                return false;
+            }
+
+            // atualiza posição da cobra e verifica colisões
+            function atualizar() {
+                if (!jogoAtivo || terminou) return; // não atualiza se o jogo não começou ou acabou
+
+                // move cada bloco para a posição do bloco anterior
+                for (let i = cobra.length - 1; i > 0; i--) {
+                    cobra[i].x = cobra[i - 1].x;
+                    cobra[i].y = cobra[i - 1].y;
+                }
+
+                // move a cabeça da cobra
+                cobra[0].x += cobra[0].vx;
+                cobra[0].y += cobra[0].vy;
+
+                // verifica colisão com paredes ou com o próprio corpo
+                if (cobra[0].x < 0 || cobra[0].x >= canvas.width ||
+                    cobra[0].y < 0 || cobra[0].y >= canvas.height ||
+                    colidiuComCobra()) {
+                    terminou = true; // define game over
+                }
+
+                // verifica se a cobra comeu a comida
+                if (colidiu(cobra[0], comida)) {
+                    let ultimo = cobra[cobra.length - 1];
+                    // adiciona um novo bloco atrás do último
+                    cobra.push({ x: ultimo.x, y: ultimo.y, vx: ultimo.vx, vy: ultimo.vy, cor: "blue" });
+                    pontos++;      // aumenta pontuação
+                    gerarComida(); // gera nova comida
+                }
+            }
+
+            // desenha a cobra, comida e pontuação
+            function desenhar() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height); // limpa a tela
+
+                // desenha cada bloco da cobra
+                cobra.forEach(b => {
+                    ctx.fillStyle = b.cor;
+                    ctx.fillRect(b.x, b.y, tamBloco, tamBloco);
+                });
+
+                // desenha a comida
+                ctx.fillStyle = comida.cor;
+                ctx.fillRect(comida.x, comida.y, tamBloco, tamBloco);
+
+                // desenha a pontuação
+                ctx.fillStyle = "black";
+                ctx.font = "20px Arial";
+                ctx.fillText("Pontos: " + pontos, 10, 20);
+
+                // tela de game over
+                if (terminou) {
+                    ctx.fillStyle = "rgba(0,0,0,0.5)";
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = "white";
+                    ctx.textAlign = "center";
+                    ctx.font = "30px Arial";
+                    ctx.fillText("FIM DE JOGO", canvas.width / 2, canvas.height / 2 - 20);
+                    ctx.font = "20px Arial";
+                    ctx.fillText("Pontos: " + pontos, canvas.width / 2, canvas.height / 2);
+                    ctx.fillText("Pressione Espaço para reiniciar", canvas.width / 2, canvas.height / 2 + 40);
+                }
+            }
+
+            // loop principal do jogo
+            function loopJogo(tempo) {
+                // atualiza a lógica do jogo em intervalos definidos
+                if (!terminou && jogoAtivo && tempo - tempoUltimoMov > intervaloMov) {
+                    atualizar();
+                    tempoUltimoMov = tempo;
+                }
+                desenhar(); // redesenha a tela
+                requestAnimationFrame(loopJogo); // continua o loop
+            }
+
+            // controle de teclas do teclado
+            $(window).keydown(function (e) {
+                // inicia o jogo ao pressionar seta
+                if (!jogoAtivo && [37, 38, 39, 40].includes(e.which)) {
+                    jogoAtivo = true;
+                }
+
+                // reinicia o jogo ao pressionar espaço se terminou
+                if (terminou && e.which === 32) location.reload();
+
+                const head = cobra[0];
+                // seta esquerda
+                if (e.which === 37 && head.vx === 0) { head.vx = -tamBloco; head.vy = 0; }
+                // seta direita
+                if (e.which === 39 && head.vx === 0) { head.vx = tamBloco; head.vy = 0; }
+                // seta cima
+                if (e.which === 38 && head.vy === 0) { head.vx = 0; head.vy = -tamBloco; }
+                // seta baixo
+                if (e.which === 40 && head.vy === 0) { head.vx = 0; head.vy = tamBloco; }
+            });
+
+            gerarComida();               // gera a primeira comida
+            requestAnimationFrame(loopJogo); // inicia o loop do jogo
+        });
+    </script>
+</body>
+
+</html>
